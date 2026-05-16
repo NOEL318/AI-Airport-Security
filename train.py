@@ -8,23 +8,27 @@ from transformers import AutoProcessor, BitsAndBytesConfig, TrainingArguments
 from trl import SFTTrainer
 from peft import LoraConfig, get_peft_model
 
-# 🔒 Configuración crítica para 8GB RAM
+# Configuracion critica para 8GB RAM
 os.environ["PYTORCH_NO_CUDA_MEMORY_CACHING"] = "1"
 os.environ["OMP_NUM_THREADS"] = "4"  # Ajusta a tus núcleos físicos
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 def monitor_ram():
+    # Imprimo el uso actual de RAM en GB y porcentaje. Lo uso como chequeo
+    # rapido durante el entrenamiento porque trabajo con 8GB y si paso del
+    # 85% probablemente se me cuelga el proceso por OOM. Si veo que sube
+    # demasiado bajo max_seq_length o corto el entrenamiento.
     mem = psutil.virtual_memory()
     print(f"[RAM] Usada: {mem.used/1e9:.2f}GB / {mem.total/1e9:.2f}GB ({mem.percent}%)")
     if mem.percent > 85:
-        print("⚠️ RAM >85%. Riesgo de OOM. Considera reducir max_seq_length o detener.")
+        print("RAM >85%. Riesgo de OOM. Considera reducir max_seq_length o detener.")
 
-# 1️⃣ Cargar dataset
+# 1. Cargar dataset
 with open("dataset_entrenamiento.jsonl", "r") as f:
     raw_data = [json.loads(line) for line in f]
 dataset = Dataset.from_list(raw_data)
 
-# 2️⃣ Procesador y cuantización 4-bit CPU
+# 2. Procesador y cuantizacion 4-bit CPU
 model_id = "llava-hf/llava-phi-3-mini-hf"
 processor = AutoProcessor.from_pretrained(model_id)
 
@@ -39,7 +43,7 @@ model = AutoProcessor.from_pretrained(model_id, quantization_config=bnb_config, 
 # Nota: Usamos AutoProcessor como placeholder. Para VLM real, necesitas AutoModelForVision2Seq
 # Si falla, usa: model = AutoModelForVision2Seq.from_pretrained(...)
 
-# 3️⃣ Configuración LoRA (solo lenguaje, visión congelada)
+# 3. Configuracion LoRA (solo lenguaje, vision congelada)
 peft_config = LoraConfig(
     r=8,
     lora_alpha=16,
@@ -51,8 +55,13 @@ peft_config = LoraConfig(
 model = get_peft_model(model, peft_config)
 model.print_trainable_parameters()
 
-# 4️⃣ Formato de texto para SFT
+# 4. Formato de texto para SFT
 def format_dataset(examples):
+    # Convierto cada conversacion del dataset (lista de mensajes con roles
+    # user/assistant) al formato de texto plano que espera el SFTTrainer.
+    # Aplico el chat template del tokenizer para que respete los tokens
+    # especiales del modelo base y devuelvo un dict con la columna 'text'
+    # ya lista para entrenar.
     texts = []
     for msg in examples["messages"]:
         texts.append(processor.tokenizer.apply_chat_template(msg, tokenize=False))
@@ -61,7 +70,7 @@ def format_dataset(examples):
 dataset = dataset.map(format_dataset)
 monitor_ram()
 
-# 5️⃣ Entrenamiento CPU-optimizado
+# 5. Entrenamiento CPU-optimizado
 training_args = TrainingArguments(
     output_dir="./modelo_ft_local",
     per_device_train_batch_size=1,
@@ -89,8 +98,8 @@ trainer = SFTTrainer(
     tokenizer=processor.tokenizer
 )
 
-print("🚀 Iniciando entrenamiento (CPU, ~2-6h por época en 8GB)...")
+print("Iniciando entrenamiento (CPU, ~2-6h por epoca en 8GB)...")
 trainer.train()
 trainer.save_model("./modelo_ft_local")
 processor.save_pretrained("./modelo_ft_local")
-print("✅ Entrenamiento finalizado.")
+print("Entrenamiento finalizado.")

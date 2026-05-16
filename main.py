@@ -5,6 +5,11 @@ import time
 from typing import Dict
 
 def clasificar_riesgo_aeropuerto(ruta_imagen: str, modelo: str = "llava-phi3:3.8b") -> Dict[str, any]:
+    # Recibe la ruta de una imagen de un entorno aeroportuario y la mando al
+    # modelo VLM local que tengo corriendo en Ollama. Devuelvo un diccionario
+    # con la clasificacion (SEGURA / SOSPECHOSA / INDETERMINADO / ERROR),
+    # el texto crudo del modelo, el modelo usado y cuanto tardo la inferencia.
+    # El parametro 'modelo' lo dejo configurable por si pruebo otros VLM.
     if not os.path.exists(ruta_imagen):
         raise FileNotFoundError(f"Imagen no encontrada: {ruta_imagen}")
 
@@ -60,7 +65,7 @@ def clasificar_riesgo_aeropuerto(ruta_imagen: str, modelo: str = "llava-phi3:3.8
             "tiempo_inferencia_seg": 0.0
         }
 
-# 🧪 Prueba rápida
+# Prueba rapida
 if __name__ == "__main__":
     IMAGEN = "imagen1.jpg"
     IMAGEN2 = "imagen2.jpeg"
